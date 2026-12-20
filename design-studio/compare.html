@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Four directions · Maison de Muse</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f3ef;color:#282720;font:15px/1.45 system-ui,sans-serif}main{max-width:1600px;margin:auto;padding:28px clamp(14px,3vw,54px)}h1{margin:0;font-size:clamp(30px,4vw,58px);font-weight:510;letter-spacing:-.065em}p{margin:5px 0 15px}.choices{display:flex;gap:5px;flex-wrap:wrap;margin:18px 0}button{font:inherit;background:white;color:inherit;border:1px solid #cac8bf;padding:10px 17px;border-radius:22px;cursor:pointer}button[aria-pressed=true]{color:white;background:#302f28}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:25px 18px}.study{display:block;color:inherit;text-decoration:none}.study strong{font-weight:600;font-size:18px}.cap{display:flex;align-items:baseline;justify-content:space-between;margin:0 0 7px}.cap small{color:#4e4b41}.tile{width:100%;aspect-ratio:1120/880;overflow:hidden;background:white;border:1px solid #d8d6cd;position:relative}.tile iframe{display:block;border:0;position:absolute;top:0;left:0;transform-origin:0 0;pointer-events:none}.study:hover .tile,.study:focus-visible .tile{outline:2px solid #777248}@media(max-width:720px){.grid{grid-template-columns:1fr}}
+</style><main><h1>Maison de Muse</h1><p>Compare four visual directions. Select a screen, then open a design to try it.</p><nav aria-label="Compare game screen" class="choices"></nav><section class="grid" aria-label="Design directions"></section></main>
+<script>
+const labels=['Stone & Light','Glasshouse','Cobalt Lab','Blush Gallery'];
+const screens=['Atelier','Composition','Boutique'];const stage=document.querySelector('.grid'),nav=document.querySelector('nav');
+function show(screen){
+ nav.innerHTML=screens.map(n=>'<button aria-pressed="'+(n===screen)+'">'+n+'</button>').join('');
+ stage.innerHTML=labels.map((name,i)=>{const key='ABCD'[i],url='./index.html#'+key+'/'+screen;return '<a class="study" href="'+url+'"><div class="cap"><strong>'+key+' · '+name+'</strong><small>Open design ↗</small></div><div class="tile"><iframe tabindex="-1" aria-hidden="true" title="'+name+' '+screen+'" src="'+url+'"></iframe></div></a>';}).join('');
+ stage.querySelectorAll('.tile').forEach(tile=>{const frame=tile.firstElementChild;function fit(){frame.style.width='1120px';frame.style.height='880px';frame.style.transform='scale('+tile.clientWidth/1120+')';}fit();observer.observe(tile);});
+}
+const observer=new ResizeObserver(entries=>entries.forEach(({target})=>target.firstElementChild.style.transform='scale('+target.clientWidth/1120+')'));
+nav.onclick=e=>{if(e.target.tagName==='BUTTON'){observer.disconnect();show(e.target.textContent)}};show('Atelier');
+</script></html>
