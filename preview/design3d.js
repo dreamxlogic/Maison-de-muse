@@ -52,25 +52,42 @@ let engine,loading,renderer,scene,camera,env,group,host,observer,angle=-.18,toke
 function texture(T,canvas){const t=new T.CanvasTexture(canvas);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;}
 function canvas(w,h){const el=document.createElement('canvas');el.width=w;el.height=h;return el;}
 function environment(T){
- const c=canvas(1024,512),x=c.getContext('2d');
- const grad=x.createLinearGradient(0,0,0,512);grad.addColorStop(0,'#fffaf1');grad.addColorStop(.5,'#dbd2c5');grad.addColorStop(1,'#b0a497');x.fillStyle=grad;x.fillRect(0,0,1024,512);
- for(const [a,b,w,h,col] of [[40,35,138,335,'#ffffff'],[240,80,34,270,'#fdf7ed'],[440,30,190,260,'#fff9ed'],[770,90,110,310,'#f8efe1'],[940,40,45,280,'#ffffff']]){x.fillStyle=col;x.fillRect(a,b,w,h);}
- const t=texture(T,c);t.mapping=T.EquirectangularReflectionMapping;return t;
+ // Bright photographic softboxes represented as radiance in a floating-point environment.
+ const w=1024,h=512,data=new Float32Array(w*h*4);
+ const panels=[[.12,.35,.075,.23,7.2],[.39,.27,.034,.21,5.8],[.61,.43,.12,.28,4.1],[.87,.32,.043,.19,8.0],[.51,.08,.24,.07,3.5]];
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const u=x/w,v=y/h,i=(y*w+x)*4;let l=.32+.42*Math.max(0,Math.cos(v*Math.PI));
+  for(const [cx,cy,rx,ry,power] of panels){const dx=Math.min(Math.abs(u-cx),1-Math.abs(u-cx))/rx,dy=Math.abs(v-cy)/ry;l+=power*Math.exp(-Math.pow(dx,8)-Math.pow(dy,8));}
+  data[i]=l*1.04;data[i+1]=l*.99;data[i+2]=l*.93;data[i+3]=1;
+ }
+ const t=new T.DataTexture(data,w,h,T.RGBAFormat,T.FloatType);t.mapping=T.EquirectangularReflectionMapping;t.needsUpdate=true;return t;
+}
+function grain(T,size=512,style='paper'){
+ const c=canvas(size,size),ctx=c.getContext('2d'),im=ctx.createImageData(size,size);
+ let seed=2319;const rnd=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;};
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){let i=(y*size+x)*4;const fiber=style==='metal'?Math.sin(y*2.9+x*.035)*16:style==='stone'?Math.sin(x*.04+y*.012+Math.sin(y*.04)*3)*12:Math.sin(x*.8)*6+Math.cos(y*1.7)*5;const v=128+(rnd()-.5)*48+fiber;im.data[i]=im.data[i+1]=im.data[i+2]=v;im.data[i+3]=255;}
+ ctx.putImageData(im,0,0);const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;return t;
+}
+function stoneTexture(T){
+ const c=canvas(1024,1024),x=c.getContext('2d');x.fillStyle='#e9e0d3';x.fillRect(0,0,1024,1024);
+ let seed=9081;const rnd=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;};
+ for(let i=0;i<230;i++){const a=rnd()*1024,b=rnd()*1024;x.strokeStyle=i%5===0?'rgba(145,122,96,.14)':'rgba(255,253,248,.28)';x.lineWidth=.4+rnd()*4;x.beginPath();x.moveTo(a,b);x.bezierCurveTo(a+100,b-70,a+200,b+150,a+370,b+70);x.stroke();}
+ return texture(T,c);
 }
 function init(){
  if(loading)return loading;
  loading=import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js').then(T=>{
   engine=T;
   renderer=new T.WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2.5));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.27;
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,3));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
-  scene=new T.Scene();scene.background=new T.Color('#eee9e1');env=environment(T);scene.environment=env;
-  camera=new T.PerspectiveCamera(33,1,.1,60);camera.position.set(3.65,2.65,7.8);camera.lookAt(0,1.45,0);
-  scene.add(new T.HemisphereLight('#fff7eb','#8a7a69',2.6));
-  const key=new T.DirectionalLight('#fff6df',3.6);key.position.set(-4,7,5);key.castShadow=true;key.shadow.mapSize.set(2048,2048);key.shadow.camera.left=-4;key.shadow.camera.right=4;key.shadow.camera.top=4;key.shadow.camera.bottom=-4;key.shadow.bias=-.0008;scene.add(key);
-  const fill=new T.DirectionalLight('#fff',2.3);fill.position.set(5,3,-4);scene.add(fill);
+  scene=new T.Scene();scene.background=new T.Color('#eee9e1');env=environment(T);scene.environment=env;scene.environmentIntensity=1.35;
+  camera=new T.PerspectiveCamera(33,1,.1,60);camera.position.set(2.0,2.45,7.7);camera.lookAt(0,1.42,0);
+  scene.add(new T.HemisphereLight('#fff7eb','#8a7a69',.75));
+  const key=new T.DirectionalLight('#fff6df',2.5);key.position.set(-4,7,5);key.castShadow=true;key.shadow.mapSize.set(2048,2048);key.shadow.camera.left=-4;key.shadow.camera.right=4;key.shadow.camera.top=4;key.shadow.camera.bottom=-4;key.shadow.bias=-.0008;scene.add(key);
+  const fill=new T.DirectionalLight('#fff',1.1);fill.position.set(5,3,-4);scene.add(fill);
   const ground=new T.Mesh(new T.PlaneGeometry(200,200),new T.MeshStandardMaterial({color:'#eee7dd',roughness:.58}));ground.rotation.x=-Math.PI/2;ground.position.y=-.07;ground.receiveShadow=true;scene.add(ground);
-  const plinth=new T.Mesh(new T.CylinderGeometry(2.25,2.25,.16,100),new T.MeshPhysicalMaterial({color:'#e4d9ca',roughness:.3,clearcoat:.15}));plinth.position.y=.03;plinth.receiveShadow=true;plinth.castShadow=true;scene.add(plinth);
+  const plinth=new T.Mesh(new T.CylinderGeometry(2.25,2.25,.16,192),new T.MeshPhysicalMaterial({map:stoneTexture(T),bumpMap:grain(T,512,'stone'),bumpScale:.008,roughness:.26,clearcoat:.35}));plinth.position.y=.03;plinth.receiveShadow=true;plinth.castShadow=true;scene.add(plinth);
   const el=renderer.domElement;el.className='render3d';el.setAttribute('aria-label','Interactive 3D bottle and packaging; drag to rotate');el.style.touchAction='pan-y';
   el.addEventListener('pointerdown',e=>{drag={x:e.clientX,angle};el.setPointerCapture(e.pointerId);});
   el.addEventListener('pointermove',e=>{if(drag&&group){angle=drag.angle+(e.clientX-drag.x)*.013;group.rotation.y=angle;draw();}});
@@ -85,11 +102,11 @@ function resize(){if(!host||!host.isConnected||!renderer)return;const w=Math.max
 function disposeGroup(){if(!group)return;scene.remove(group);group.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){for(const m of Array.isArray(o.material)?o.material:[o.material]){for(const k of ['map','bumpMap','normalMap'])m[k]?.dispose();m.dispose();}}});group=null;}
 function physical(T,color,params={}){return new T.MeshPhysicalMaterial({color,roughness:.17,metalness:0,clearcoat:.5,clearcoatRoughness:.12,...params});}
 function mesh(T,geom,mat,parent,x=0,y=0,z=0){const m=new T.Mesh(geom,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
-function lathe(T,points,segments=96){return new T.LatheGeometry(points.map(([r,y])=>new T.Vector2(r,y)),segments);}
+function lathe(T,points,segments=192){const v=points.map(([r,y])=>new T.Vector3(r,y,0));const curve=new T.CatmullRomCurve3(v,false,'centripetal');const p=curve.getPoints(120).map(a=>new T.Vector2(Math.max(0,a.x),a.y));p[0].x=points[0][0];p[p.length-1].x=points.at(-1)[0];return new T.LatheGeometry(p,segments);}
 function roundedBox(T,w,h,depth,r=.08){
  const s=new T.Shape();const x=-w/2,y=0; r=Math.min(r,w/2,h/2);
  s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);
- const g=new T.ExtrudeGeometry(s,{depth:Math.max(.04,depth-.12),bevelEnabled:true,bevelSegments:5,steps:1,bevelSize:.055,bevelThickness:.06,curveSegments:20});g.translate(0,0,-(depth-.12)/2);return g;
+ const g=new T.ExtrudeGeometry(s,{depth:Math.max(.04,depth-.12),bevelEnabled:true,bevelSegments:12,steps:2,bevelSize:.055,bevelThickness:.06,curveSegments:48});g.translate(0,0,-(depth-.12)/2);return g;
 }
 const profiles={
  1:[[0,0],[.42,0],[.62,.13],[.79,.4],[.87,.78],[.83,1.1],[.67,1.4],[.36,1.62],[.17,1.67],[0,1.67]],
@@ -109,14 +126,14 @@ function bottleGeometry(T,d){
  else g=lathe(T,profiles[d.shape]||profiles[1]);
  if([4,5,10].includes(d.shape)){
   const a=g.attributes.position;const n=d.shape===10?18:d.shape===5?6:14;
-  for(let i=0;i<a.count;i++){const x=a.getX(i),y=a.getY(i),z=a.getZ(i),r=Math.hypot(x,z),theta=Math.atan2(z,x),ripple=1+.055*Math.cos(theta*n)*Math.min(1,r/.4)*Math.sin(Math.PI*Math.min(1,y/1.67));a.setXYZ(i,x*ripple,y,z*ripple);}
+  for(let i=0;i<a.count;i++){const x=a.getX(i),y=a.getY(i),z=a.getZ(i),r=Math.hypot(x,z),theta=Math.atan2(z,x),ripple=1+(.075*Math.cos(theta*n)+.016*Math.cos(theta*n*2))*Math.min(1,r/.4)*Math.pow(Math.max(0,Math.sin(Math.PI*Math.min(1,y/1.67))),.6);a.setXYZ(i,x*ripple,y,z*ripple);}
   g.computeVertexNormals();
  }
  return g;
 }
 function labelTexture(T,d){
- const c=canvas(1024,620),x=c.getContext('2d'),dark=[2,11].includes(d.label),bg=d.label===1?'#d9b576':d.label===10?'#efd4d7':d.label===11?'#344d3d':dark?'#35312e':d.label===3?'rgba(255,255,255,.12)':'#f9f0e2';
- x.clearRect(0,0,c.width,c.height);x.fillStyle=bg;
+ const c=canvas(1536,930),x=c.getContext('2d'),dark=[2,11].includes(d.label),bg=d.label===1?'#d9b576':d.label===10?'#efd4d7':d.label===11?'#344d3d':dark?'#35312e':d.label===3?'rgba(255,255,255,.12)':'#f9f0e2';
+ x.clearRect(0,0,c.width,c.height);x.scale(1.5,1.5);x.fillStyle=bg;
  if(d.label===4){x.beginPath();x.ellipse(512,310,495,295,0,0,Math.PI*2);x.fill();}else if(d.label===7){x.beginPath();x.roundRect(8,8,1008,604,[175,175,12,12]);x.fill();}else x.fillRect(0,0,1024,620);
  x.strokeStyle=dark?'#d7bb89':'#aa8552';x.lineWidth=d.label===5?11:4;
  if(d.label===4){x.beginPath();x.ellipse(512,310,465,265,0,0,Math.PI*2);x.stroke();}else if(d.label!==3){x.strokeRect(29,29,966,562);if([0,5,8].includes(d.label))x.strokeRect(43,43,938,534);}
@@ -127,21 +144,32 @@ function labelTexture(T,d){
  x.font='30px Arial';x.fillText('EAU DE PARFUM · 50 ML',512,485);return texture(T,c);
 }
 function capMesh(T,d,parent,y){
- const metal=()=>physical(T,capColors[d.cap],{metalness:d.cap===7?.25:.86,roughness:d.cap===7?.23:.16});
+ const metal=()=>physical(T,capColors[d.cap],{metalness:d.cap===7?.25:1,roughness:d.cap===7?.23:.19,bumpMap:grain(T,256,'metal'),bumpScale:.0015,anisotropy:d.cap===7?0:.45});
  const c=metal();mesh(T,new T.CylinderGeometry(.19,.19,.13,64),physical(T,'#c49c64',{metalness:.86,roughness:.17}),parent,0,y+.045,0);
  const cy=y+.11;
  if(d.cap<=3)mesh(T,new T.CylinderGeometry(.29,.31,.36,64),c,parent,0,cy+.18,0);
  else if(d.cap===4){
-  for(let i=0;i<5;i++){let a=(i-2)*.56;const g=new T.SphereGeometry(.38,48,32);const petal=mesh(T,g,metal(),parent,Math.sin(a)*.37,cy+.35+Math.cos(a)*.09,Math.cos(a)*.045);petal.scale.set(.57,1.05,.19);petal.rotation.z=-a;}
+  // A continuous folded ribbon surface, with a sculpted edge and physical thickness.
+  const pos=[],uv=[],idx=[],U=128,V=72;
+  for(let j=0;j<=V;j++)for(let i=0;i<=U;i++){
+   const u=i/U,v=j/V,a=(u-.5)*2.6;
+   const width=.12+.68*Math.pow(v,.72),fold=Math.sin(u*Math.PI*5)*.09*v;
+   const xx=Math.sin(a)*width,yy=v*.55+.11*Math.cos(a)*v+fold,zz=.16*Math.cos(a)+Math.sin(u*Math.PI*5)*.19*v;
+   pos.push(xx,yy,zz);uv.push(u,v);
+   if(i<U&&j<V){const k=j*(U+1)+i;idx.push(k,k+1,k+U+1,k+1,k+U+2,k+U+1);}
+  }
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
+  const m=metal();m.side=T.DoubleSide;mesh(T,g,m,parent,0,cy,0);
+  const rear=mesh(T,g.clone(),metal(),parent,0,cy,-.04);rear.rotation.y=Math.PI;rear.material.side=T.DoubleSide;
  }else if(d.cap===5)mesh(T,lathe(T,[[.34,0],[.34,.12],[.32,.25],[.25,.37],[.13,.43],[0,.44]]),c,parent,0,cy,0);
- else if(d.cap===6)mesh(T,new T.IcosahedronGeometry(.39,0),physical(T,'#eee9df',{transmission:.82,thickness:.8,ior:1.6,roughness:.08}),parent,0,cy+.35,0);
- else if(d.cap===7){mesh(T,new T.SphereGeometry(.34,64,48),c,parent,0,cy+.32,0);}
+ else if(d.cap===6)mesh(T,new T.IcosahedronGeometry(.39,1),physical(T,'#eee9df',{transmission:.82,thickness:.8,ior:1.6,roughness:.08}),parent,0,cy+.35,0);
+ else if(d.cap===7){mesh(T,new T.SphereGeometry(.34,128,96),c,parent,0,cy+.32,0);}
  else if(d.cap===8||d.cap===11){let g=lathe(T,d.cap===8?[[.29,0],[.34,.09],[.27,.38],[.11,.48],[0,.48]]:[[.17,0],[.23,.13],[.46,.48],[.39,.51],[0,.51]],96);let a=g.attributes.position;for(let i=0;i<a.count;i++){let xx=a.getX(i),zz=a.getZ(i),r=1+.09*Math.cos(Math.atan2(zz,xx)*(d.cap===8?16:9));a.setX(i,xx*r);a.setZ(i,zz*r);}g.computeVertexNormals();mesh(T,g,c,parent,0,cy,0);}
  else if(d.cap===9){for(let i of [-1,1]){let m=mesh(T,new T.TorusGeometry(.23,.095,24,60),metal(),parent,i*.24,cy+.23,0);m.scale.set(1.1,.7,1);m.rotation.z=i*.45;}mesh(T,new T.SphereGeometry(.15,32,24),c,parent,0,cy+.22,.09);}
  else for(let i=0;i<3;i++)mesh(T,new T.TorusGeometry(.27-i*.018,.09,24,64),metal(),parent,0,cy+.1+i*.135,0).rotation.x=Math.PI/2;
 }
 function boxTexture(T,d){
- const c=canvas(1024,1536),x=c.getContext('2d'),col=packColors[d.pack],dark=[1,5,10,11].includes(d.pack);x.fillStyle=col;x.fillRect(0,0,1024,1536);x.strokeStyle=dark?'#c4ae86':'#c8b7a0';x.lineWidth=3;
+ const c=canvas(1536,2304),x=c.getContext('2d'),col=packColors[d.pack],dark=[1,5,10,11].includes(d.pack);x.scale(1.5,1.5);x.fillStyle=col;x.fillRect(0,0,1024,1536);x.strokeStyle=dark?'#c4ae86':'#c8b7a0';x.lineWidth=3;
  if(d.pack===6){for(let i=12;i<1024;i+=32){x.beginPath();x.moveTo(i,0);x.lineTo(i,1536);x.stroke();}}
  else if(d.pack===7){x.fillStyle='#8f6854';x.fillRect(730,0,125,1536);x.fillRect(0,1040,1024,95);x.fillStyle='#bc956b';x.beginPath();x.arc(792,1088,94,0,Math.PI*2);x.fill();x.fillStyle='#633d2b';x.font='80px Georgia';x.textAlign='center';x.fillText('M',792,1115);}
  else if(d.pack===10){for(let i=0;i<90;i++){let a=(i*157)%1024,b=(i*347)%1536;x.fillStyle='#bea66a';x.fillRect(a,b,5+(i%3),5+(i%3));}}
@@ -154,17 +182,34 @@ function build(design,show){
  if(show!=='pack'){
  const b=new T.Group();b.position.set(show==='bottle'?0:-.65,.15,.4);group.add(b);
  const g=bottleGeometry(T,d),h=[1.62,1.67,1.66,1.72,1.65,1.65,1.68,1.48,1.68,1.69,1.66,1.5][d.shape],z=[.42,.82,.76,.36,.85,.78,.69,.45,.39,.72,.58,.82][d.shape];
- const gm=physical(T,glass[d.color],{transmission:.74,thickness:.38,ior:1.46,roughness:.12,transparent:true,opacity:1,attenuationColor:new T.Color(glass[d.color]),attenuationDistance:1.6});
- mesh(T,g,gm,b);const liquid=mesh(T,g.clone(),physical(T,glass[d.color],{transmission:.3,thickness:.5,roughness:.2}),b,0,.08,0);liquid.scale.set(.92,.77,.92);
- const plate=mesh(T,new T.PlaneGeometry(.83,.51),new T.MeshStandardMaterial({map:labelTexture(T,d),transparent:true,roughness:.67,metalness:d.label===1?.18:0,side:T.DoubleSide}),b,0,h*.52,z+.028);
+ const gm=physical(T,'#ffffff',{transmission:1,thickness:.45,ior:1.51,roughness:.045,transparent:false,opacity:1,attenuationColor:new T.Color(glass[d.color]),attenuationDistance:.85,dispersion:.075,clearcoat:1});
+ mesh(T,g,gm,b);const liquid=mesh(T,g.clone(),physical(T,glass[d.color],{transmission:.67,thickness:.6,roughness:.055,ior:1.36}),b,0,.08,0);liquid.scale.set(.89,.76,.89);liquid.castShadow=false;const pump=mesh(T,new T.CylinderGeometry(.013,.013,h*.77,32),physical(T,'#f3eee7',{transmission:.75,roughness:.1}),b,.02,h*.51,0);pump.castShadow=false;
+ const plate=mesh(T,new T.PlaneGeometry(.83,.51),new T.MeshStandardMaterial({map:labelTexture(T,d),transparent:true,roughness:.64,bumpMap:grain(T,256),bumpScale:.0015,metalness:d.label===1?.58:0,side:T.DoubleSide}),b,0,h*.52,z+.028);
  plate.castShadow=false;
  capMesh(T,d,b,h);
  }
  if(show!=='bottle'){
  const pack=new T.Group();pack.position.set(show==='pack'?0:.8,.15,-.29);group.add(pack);
- const front=new T.MeshStandardMaterial({map:boxTexture(T,d),roughness:.74});
- const other=new T.MeshStandardMaterial({color:packColors[d.pack],roughness:.75});
- mesh(T,new T.BoxGeometry(1.28,2.6,.65),[other,other.clone(),other.clone(),other.clone(),front,other.clone()],pack,0,1.3,0);
+ const front=new T.MeshStandardMaterial({map:boxTexture(T,d),bumpMap:grain(T,512),bumpScale:.008,roughness:.74});
+ const other=new T.MeshStandardMaterial({color:packColors[d.pack],bumpMap:grain(T,512),bumpScale:.008,roughness:.75});
+ mesh(T,roundedBox(T,1.28,2.6,.65,.035),other,pack);
+ const face=mesh(T,new T.PlaneGeometry(1.27,2.59),front,pack,0,1.30,.337);face.castShadow=false;
+ // Lid seam, raised foil motifs, embossed paper and real ribbon geometry.
+ const seam=new T.MeshStandardMaterial({color:packColors[d.pack],roughness:.9});
+ mesh(T,new T.BoxGeometry(1.29,.016,.66),seam,pack,0,2.36,0);
+ if([3,4,9,11].includes(d.pack)){
+  const relief=physical(T,packColors[d.pack],{roughness:.68,clearcoat:0});
+  for(let i=0;i<5;i++){
+   const pts=[];for(let j=0;j<=40;j++){let t=j/40;pts.push(new T.Vector3(-.57+1.12*t,.2+i*.18+1.25*t*t,.343));}
+   mesh(T,new T.TubeGeometry(new T.CatmullRomCurve3(pts),80,.008,8,false),relief,pack);
+  }
+ }
+ if(d.pack===7){
+  const ribbon=physical(T,'#8b644d',{roughness:.43,sheen:1,sheenColor:new T.Color('#d7b9a3'),bumpMap:grain(T,256),bumpScale:.004});
+  mesh(T,new T.BoxGeometry(.13,2.6,.018),ribbon,pack,.38,1.3,.354);
+  mesh(T,new T.BoxGeometry(1.28,.13,.019),ribbon,pack,0,.75,.357);
+  const seal=mesh(T,new T.CylinderGeometry(.15,.15,.037,96),physical(T,'#b68b60',{metalness:.85,roughness:.25}),pack,.38,.75,.38);seal.rotation.x=Math.PI/2;
+ }
  }
  draw();
 }
