@@ -266,5 +266,41 @@ async function mount(node,design,show='both'){
  }catch(err){if(my===token&&node.isConnected){node.classList.add('no-webgl');const note=node.querySelector('.render-status');if(note)note.textContent='3D unavailable on this browser — static preview shown.';}}
 }
 function unmount(){token++;observer?.disconnect();host=null;disposeGroup();drag=null;}
-window.Maison3D={finishColors,shapes,caps,colors,glass,labels,packs,thumbnail,flatBottle,flatBox,mount,unmount,resetAngle(){angle=-.18;if(group){group.rotation.y=angle;draw();}}};
+
+/* Real product thumbnails, rendered lazily from the same meshes as the large studio. */
+let thumbRenderer, thumbScene, thumbCamera;
+const thumbCache=new Map();
+async function thumbnail3D(kind,index,design){
+ const d=normalized({...design,[kind]:index,thumb:true}), key=JSON.stringify([kind,index,d.shape,d.cap,d.color,d.label,d.pack,d.finish,d.glassFinish,d.name]);
+ if(thumbCache.has(key))return thumbCache.get(key);
+ const T=await init();
+ if(!thumbRenderer){
+  thumbRenderer=new T.WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:true});
+  thumbRenderer.setSize(240,240,false);thumbRenderer.setPixelRatio(1);thumbRenderer.outputColorSpace=T.SRGBColorSpace;
+  thumbRenderer.toneMapping=T.ACESFilmicToneMapping;thumbRenderer.toneMappingExposure=1.04;
+  thumbScene=new T.Scene();thumbScene.background=new T.Color('#efeee9');thumbScene.environment=env;thumbScene.environmentIntensity=1.05;
+  thumbScene.add(new T.HemisphereLight('#ffffff','#c4b9ac',.65));
+  const light=new T.DirectionalLight('#fff8ed',2);light.position.set(-3,6,5);thumbScene.add(light);
+  const rim=new T.DirectionalLight('#fff',1);rim.position.set(3,2,-3);thumbScene.add(rim);
+  thumbCamera=new T.PerspectiveCamera(30,1,.01,30);
+ }
+ const item=new T.Group();thumbScene.add(item);
+ try{
+  if(kind==='pack')makePack(T,d,item);
+  else if(kind==='cap')capMesh(T,d,item,0);
+  else makeBottle(T,d,item,{label:kind!=='shape',cap:kind!=='shape'});
+  item.rotation.y=-.24;item.updateMatrixWorld(true);
+  const box=new T.Box3().setFromObject(item),size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3());
+  const distance=Math.max(size.x,size.y)/(2*Math.tan(Math.PI/12)*.83)+size.z*.55;
+  thumbCamera.position.copy(center).add(new T.Vector3(.15,.08,1).normalize().multiplyScalar(distance));thumbCamera.lookAt(center);
+  thumbRenderer.render(thumbScene,thumbCamera);
+  const result=thumbRenderer.domElement.toDataURL('image/jpeg',.86);
+  if(thumbCache.size>=100)thumbCache.delete(thumbCache.keys().next().value);
+  thumbCache.set(key,result);return result;
+ }finally{
+  thumbScene.remove(item);item.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material]){for(const k of ['map','bumpMap','normalMap'])m[k]?.dispose();m.dispose()}});
+ }
+}
+
+window.Maison3D={thumbnail3D,finishColors,shapes,caps,colors,glass,labels,packs,thumbnail,flatBottle,flatBox,mount,unmount,resetAngle(){angle=-.18;if(group){group.rotation.y=angle;draw();}}};
 })();
