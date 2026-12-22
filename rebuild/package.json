@@ -1,0 +1,18 @@
+{
+  "name": "maison-de-muse-rebuild",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@fontsource/bodoni-moda": "^5.3.1",
+    "@fontsource/italiana": "^5.3.1",
+    "@fontsource/jost": "^5.3.1",
+    "@fontsource/pinyon-script": "^5.3.1",
+    "@fontsource/syncopate": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0"
+  }
+}
