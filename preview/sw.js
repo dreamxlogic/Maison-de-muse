@@ -1,6 +1,6 @@
-const CACHE='maison-preview-v11-20261219';
+const CACHE='maison-preview-v12-20261221';
 const scope=new URL(self.registration.scope);
-const ASSETS=['./','./index.html','./manifest.webmanifest','../icon-192.png','../icon-512.png'];
+const ASSETS=['./','./index.html','./manifest.webmanifest','./materials.css','./design3d.js','../icon-192.png','../icon-512.png'];
 const URLS=ASSETS.map(path=>new URL(path,scope).href);
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(URLS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('maison-preview-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
