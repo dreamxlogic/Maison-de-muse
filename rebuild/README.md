@@ -1,14 +1,17 @@
 # Maison de Muse, rebuilt (review version)
 
-A ground-up rebuild that sits beside the existing game. Nothing outside this folder changed, and it keeps its own save, so games in progress are not affected.
+A new version of the game that sits beside the existing one. Nothing outside this folder is changed, and it keeps its own save, so games in progress are not affected.
 
-**To play:** open `index.html`. Everything (3D, fonts, photos) is inside that one file, so it also works offline.
+**To play:** the game needs to run from a web address, so opening `index.html` by double-clicking will show a blank page. To run it on your own computer, open a terminal in this folder, run `python3 -m http.server`, then go to `http://localhost:8000`.
 
-**To change it:** edit the files in `src`, then run `npm install` once and `npm run build`.
+**To change it:** edit the files below directly. There is nothing to install or build.
 
 | File | What it holds |
 |---|---|
-| `src/engine.js` | Rules: scent chemistry, client briefs, accords, sales. No screens, so it can be tested alone |
-| `src/studio3d.js` | The 3D bottle and box studio |
-| `src/ui.js`, `src/style.css` | Screens |
-| `src/materials.json`, `src/photos.json` | The 64 ingredients and photos from the original game |
+| `js/scent.js` | Ingredients, scent families and pairings |
+| `js/game.js` | Rules: levels and goals, money, sales, regulars, seasons |
+| `js/art.js` | How bottles, labels and boxes are drawn |
+| `js/ui.js`, `style.css` | Screens |
+| `a/` | Photos, bottle and box pictures, fonts |
+
+**Photos:** from Unsplash and Pexels. Tonka bean photo by Carlo Brescia, CC BY-SA 4.0, cropped.
